@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
+import android.webkit.WebChromeClient;
 import android.widget.*;
 import android.view.Gravity;
 import android.graphics.Color;
@@ -20,6 +21,7 @@ public class MainActivity extends Activity {
     EditText code;
     LinearLayout list;
     JSONArray scripts;
+    String chromeUA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -27,7 +29,7 @@ public class MainActivity extends Activity {
 
         scripts = new JSONArray();
         String saved = getPreferences(0).getString("scripts", "[]");
-        try { scripts = new JSONArray(saved); } catch (Exception e) { scripts = new JSONArray(); }
+        try { scripts = new JSONArray(saved); } catch (Exception e) {}
 
         // LAYOUT UTAMA
         FrameLayout root = new FrameLayout(this);
@@ -40,12 +42,27 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
-        // Ini kuncinya biar ga mental ke Chrome
+        ws.setSupportZoom(true);
+        ws.setBuiltInZoomControls(false);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setJavaScriptCanOpenWindowsAutomatically(true);
+        ws.setSupportMultipleWindows(true);
+
+        // FIX - NYAMAR JADI CHROME ASLI BIAR GA KE-DETECT WEBVIEW
+        ws.setUserAgentString(chromeUA);
+
+        webView.setWebChromeClient(new WebChromeClient());
+
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Suntik semua script yang tersimpan
+                // Hapus tanda WebView dari dalam JS juga
+                view.evaluateJavascript(
+                    "Object.defineProperty(navigator, 'userAgent', {get: function(){ return '" + chromeUA + "'; }});",
+                    null
+                );
+                // Jalanin semua script lu
                 for (int i = 0; i < scripts.length(); i++) {
                     try {
                         String js = scripts.getJSONObject(i).getString("code");
@@ -54,122 +71,145 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        root.addView(webView, new FrameLayout.LayoutParams(
+
+        FrameLayout.LayoutParams webParams = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT));
+            FrameLayout.LayoutParams.MATCH_PARENT
+        );
+        root.addView(webView, webParams);
+        webView.loadUrl("https://playneotopia.com/");
 
-        // 2. TOMBOL NEO MENU - MELAYANG DI ATAS GAME
-        Button menu = new Button(this);
-        menu.setText("NEO MENU");
-        menu.setBackgroundColor(Color.rgb(56, 189, 248));
-        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(
+        // 2. PANEL SCRIPT - TOMBOL BUAT BUKA / TUTUP
+        Button toggle = new Button(this);
+        toggle.setText("NEO MENU");
+        toggle.setBackgroundColor(Color.parseColor("#FF5722"));
+        toggle.setTextColor(Color.WHITE);
+        FrameLayout.LayoutParams toggleParams = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT);
-        menuParams.gravity = Gravity.BOTTOM | Gravity.END;
-        menuParams.setMargins(0, 0, 20, 20);
-        root.addView(menu, menuParams);
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        );
+        toggleParams.gravity = Gravity.TOP | Gravity.END;
+        toggleParams.setMargins(0, 20, 20, 0);
+        root.addView(toggle, toggleParams);
 
-        // 3. PANEL SCRIPT - MUNCUL KALAU NEO MENU DIKLIK
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.parseColor("#CC111111"));
         panel.setPadding(20, 20, 20, 20);
-        panel.setBackgroundColor(Color.rgb(15, 23, 42));
         panel.setVisibility(View.GONE);
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT);
-        panelParams.gravity = Gravity.BOTTOM;
+            800,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        );
+        panelParams.gravity = Gravity.END;
         root.addView(panel, panelParams);
 
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (panel.getVisibility() == View.GONE) panel.setVisibility(View.VISIBLE);
+                else panel.setVisibility(View.GONE);
+            }
+        });
+
+        TextView title = new TextView(this);
+        title.setText("NEO MENU");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        panel.addView(title);
+
         name = new EditText(this);
-        name.setHint("Nama script");
+        name.setHint("Nama Script");
+        name.setHintTextColor(Color.GRAY);
         name.setTextColor(Color.WHITE);
-        name.setHintTextColor(Color.LTGRAY);
         panel.addView(name);
 
         code = new EditText(this);
-        code.setHint("Tempel isi script");
+        code.setHint("Tempel Kode JS Disini");
+        code.setHintTextColor(Color.GRAY);
         code.setTextColor(Color.WHITE);
-        code.setHintTextColor(Color.LTGRAY);
-        code.setMinLines(4);
         panel.addView(code);
 
-        Button save = new Button(this);
-        save.setText("SIMPAN SCRIPT");
-        panel.addView(save);
+        Button add = new Button(this);
+        add.setText("TAMBAH SCRIPT");
+        add.setBackgroundColor(Color.parseColor("#FF5722"));
+        add.setTextColor(Color.WHITE);
+        panel.addView(add);
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         panel.addView(list);
 
-        menu.setOnClickListener(v -> {
-            if (panel.getVisibility() == View.GONE) {
-                panel.setVisibility(View.VISIBLE);
-                showScripts();
-            } else {
-                panel.setVisibility(View.GONE);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("name", name.getText().toString());
+                    o.put("code", code.getText().toString());
+                    scripts.put(o);
+                    getPreferences(0).edit().putString("scripts", scripts.toString()).apply();
+                    refreshList();
+                    name.setText("");
+                    code.setText("");
+                    webView.evaluateJavascript(code.getText().toString(), null);
+                } catch (Exception e) {}
             }
         });
 
-        save.setOnClickListener(v -> {
-            String n = name.getText().toString().trim();
-            String c = code.getText().toString();
-            if (n.isEmpty() || c.isEmpty()) {
-                Toast.makeText(this, "Isi nama dan script dahulu", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            try {
-                JSONObject item = new JSONObject();
-                item.put("name", n);
-                item.put("code", c);
-                scripts.put(item);
-                saveScripts();
-                name.setText("");
-                code.setText("");
-                showScripts();
-                Toast.makeText(this, "Script berhasil disimpan", Toast.LENGTH_SHORT).show();
-                // Langsung suntik ke game yang lagi jalan
-                webView.evaluateJavascript(c, null);
-            } catch (Exception e) {
-                Toast.makeText(this, "Gagal menyimpan script", Toast.LENGTH_SHORT).show();
-            }
-        });
-
-        // LANGSUNG BUKA SERVER ASLI NEOTOPIA DI DALAM APP, GA KE CHROME
-        webView.loadUrl("https://playneotopia.com/");
+        refreshList();
     }
 
-    private void saveScripts() {
-        getPreferences(0).edit().putString("scripts", scripts.toString()).apply();
-    }
-
-    private void showScripts() {
+    void refreshList() {
         list.removeAllViews();
         for (int i = 0; i < scripts.length(); i++) {
-            final int index = i;
             try {
-                JSONObject item = scripts.getJSONObject(i);
+                final int idx = i;
+                JSONObject o = scripts.getJSONObject(i);
                 LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.VERTICAL);
-                TextView title = new TextView(this);
-                title.setText(item.getString("name"));
-                title.setTextColor(Color.WHITE);
-                title.setTextSize(16);
-                row.addView(title);
-                Button delete = new Button(this);
-                delete.setText("HAPUS");
-                delete.setOnClickListener(v -> {
-                    JSONArray updated = new JSONArray();
-                    for (int j = 0; j < scripts.length(); j++) {
-                        if (j != index) updated.put(scripts.opt(j));
+                row.setOrientation(LinearLayout.HORIZONTAL);
+
+                TextView tv = new TextView(this);
+                tv.setText(o.getString("name"));
+                tv.setTextColor(Color.WHITE);
+                tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                row.addView(tv);
+
+                Button run = new Button(this);
+                run.setText("RUN");
+                run.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        try { webView.evaluateJavascript(scripts.getJSONObject(idx).getString("code"), null); } catch (Exception e) {}
                     }
-                    scripts = updated;
-                    saveScripts();
-                    showScripts();
                 });
-                row.addView(delete);
+                row.addView(run);
+
+                Button del = new Button(this);
+                del.setText("X");
+                del.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        scripts.remove(idx);
+                        getPreferences(0).edit().putString("scripts", scripts.toString()).apply();
+                        refreshList();
+                    }
+                });
+                row.addView(del);
+
                 list.addView(row);
             } catch (Exception e) {}
         }
     }
-                                }
+
+    @Override
+    public void onBackPressed() {
+        if (panel != null && panel.getVisibility() == View.VISIBLE) {
+            panel.setVisibility(View.GONE);
+        } else if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+}
