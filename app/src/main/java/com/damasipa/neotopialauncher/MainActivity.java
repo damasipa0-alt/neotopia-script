@@ -12,7 +12,6 @@ import android.graphics.Color;
 import android.view.View;
 import android.net.Uri;
 import android.content.Intent;
-import androidx.browser.customtabs.CustomTabsIntent;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -78,14 +77,13 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url.contains("accounts.google.com") || url.contains("oauth") || url.contains("signin")) {
+                    // FIX ERROR TADI: Ga pake CustomTabs lagi, pake Intent biasa
                     view.onPause();
                     view.loadUrl("about:blank");
                     try {
-                        CustomTabsIntent tabs = new CustomTabsIntent.Builder().build();
-                        tabs.launchUrl(MainActivity.this, Uri.parse(url));
-                    } catch (Exception e) {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    }
+                        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        startActivity(i);
+                    } catch (Exception e) {}
                     return true;
                 }
                 return false;
@@ -104,7 +102,7 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         webView.loadUrl("https://playneotopia.com/");
 
-        // ===== NEO MENU - UDAH BISA DI-SCROLL =====
+        // ===== NEO MENU - BISA DI-SCROLL =====
         Button toggle = new Button(this);
         toggle.setText("NEO MENU");
         toggle.setBackgroundColor(Color.parseColor("#FF5722"));
@@ -114,7 +112,6 @@ public class MainActivity extends Activity {
         toggleParams.setMargins(0, 20, 20, 0);
         root.addView(toggle, toggleParams);
 
-        // ScrollView biar tombol ga ketutupan kalau script panjang
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.parseColor("#CC111111"));
         scroll.setVisibility(View.GONE);
@@ -157,7 +154,6 @@ public class MainActivity extends Activity {
         label2.setTextColor(Color.WHITE);
         panel.addView(label2);
 
-        // FIX NYIMPEN: EditText udah multiline + tinggi, biar script panjang ga ketutupan
         code = new EditText(this);
         code.setHint("Tempel Kode JS Disini");
         code.setHintTextColor(Color.GRAY);
@@ -166,8 +162,6 @@ public class MainActivity extends Activity {
         code.setSingleLine(false);
         code.setMaxLines(10);
         code.setMinLines(5);
-        code.setVerticalScrollBarEnabled(true);
-        code.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
         panel.addView(code);
 
         Button add = new Button(this);
@@ -184,27 +178,18 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) {
                 String namaScript = name.getText().toString().trim();
                 String jsCode = code.getText().toString().trim();
-                // Validasi biar ga ke-save kosong
-                if (namaScript.isEmpty()) {
-                    Toast.makeText(MainActivity.this, "Isi dulu Nama Script-nya!", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                if (jsCode.isEmpty()) {
-                    Toast.makeText(MainActivity.this, "Script-nya masih kosong!", Toast.LENGTH_SHORT).show();
-                    return;
-                }
+                if (namaScript.isEmpty()) { Toast.makeText(MainActivity.this, "Isi dulu Nama Script-nya!", Toast.LENGTH_SHORT).show(); return; }
+                if (jsCode.isEmpty()) { Toast.makeText(MainActivity.this, "Script-nya masih kosong!", Toast.LENGTH_SHORT).show(); return; }
                 try {
                     JSONObject o = new JSONObject();
                     o.put("name", namaScript);
                     o.put("code", jsCode);
                     scripts.put(o);
-                    // SIMPAN - pake SharedPreferences yang bener
                     getSharedPreferences("neo", 0).edit().putString("scripts", scripts.toString()).apply();
                     refreshList();
                     Toast.makeText(MainActivity.this, "Berhasil disimpan: " + namaScript, Toast.LENGTH_SHORT).show();
                     name.setText("");
                     code.setText("");
-                    // Jalanin script-nya, pake variabel yang udah disimpen, bukan yang udah dihapus
                     webView.evaluateJavascript(jsCode, null);
                 } catch (Exception e) {
                     Toast.makeText(MainActivity.this, "Gagal simpan: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -213,8 +198,6 @@ public class MainActivity extends Activity {
         });
 
         refreshList();
-        // Simpen scroll buat dipake di onBackPressed
-        scroll.setTag("scrollView");
         panel.setTag(scroll);
     }
 
@@ -235,8 +218,47 @@ public class MainActivity extends Activity {
                 run.setText("RUN");
                 run.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        try { webView.evaluateJavascript(scripts.getJSONObject(idx).getString("code"), null); Toast.makeText(MainActivity.this, "Running...", Toast.LENGTH_SHORT).show(); } catch (Exception e) {}
+                        try { webView.evaluateJavascript(scripts.getJSONObject(idx).getString("code"), null); } catch (Exception e) {}
                     }
+                });
+                row.addView(run);
+                Button del = new Button(this);
+                del.setText("X");
+                del.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        scripts.remove(idx);
+                        getSharedPreferences("neo", 0).edit().putString("scripts", scripts.toString()).apply();
+                        refreshList();
+                    }
+                });
+                row.addView(del);
+                list.addView(row);
+            } catch (Exception e) {}
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+            String url = webView.getUrl();
+            if (url == null || url.equals("about:blank")) webView.loadUrl("https://playneotopia.com/");
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (customView != null) return;
+        View scroll = (View) panel.getTag();
+        if (scroll != null && scroll.getVisibility() == View.VISIBLE) {
+            scroll.setVisibility(View.GONE);
+        } else if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else super.onBackPressed();
+    }
+}
+}
                 });
                 row.addView(run);
                 Button del = new Button(this);
